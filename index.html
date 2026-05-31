@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Clinical Productivity Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg:#0d1117;--surface:#161b22;--border:#30363d;
+  --text:#e6edf3;--text2:#8b949e;--text3:#484f58;
+  --red:#f85149;--blue:#58a6ff;--amber:#d29922;
+  --green:#3fb950;--purple:#bc8cff;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);padding:12px;max-width:480px;margin:0 auto;-webkit-font-smoothing:antialiased}
+.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:8px}
+.header h1{font-size:18px;font-weight:700}
+.header-right{display:flex;gap:6px;align-items:center}
+.icon-btn{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--text);font-size:12px;font-weight:500;transition:all .15s;user-select:none;display:flex;align-items:center;gap:4px}
+.icon-btn:hover{border-color:var(--blue);color:var(--blue)}
+.header-badge{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px 12px;text-align:center;cursor:pointer;transition:all .2s;user-select:none}
+.header-badge.active{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple),0 0 12px rgba(188,140,255,.15)}
+.grand-num{font-family:'DM Mono',monospace;font-size:18px;font-weight:700}
+.grand-label{font-size:10px;color:var(--text2);transition:color .2s}
+.header-badge.active .grand-label{color:var(--purple)}
+.status-bar{display:flex;align-items:center;gap:6px;margin-bottom:12px;font-size:11px;color:var(--text2)}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+.status-dot.error{background:var(--red);animation:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.lifetime-strip{display:flex;gap:6px;margin-bottom:14px}
+.ls-card{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 6px;text-align:center}
+.ls-num{font-family:'DM Mono',monospace;font-size:16px;font-weight:700}
+.ls-num.blue{color:var(--blue)}.ls-num.amber{color:var(--amber)}.ls-num.green{color:var(--green)}.ls-num.purple{color:var(--purple)}.ls-num.red{color:var(--red)}
+.ls-lbl{font-size:9px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px}
+.sticky-wrap{position:sticky;top:0;z-index:100;margin:0 -12px 10px -12px;padding:8px 12px;background:rgba(13,17,23,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);transition:box-shadow .2s}
+.sticky-wrap.is-pinned{box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.period-nav{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.period-nav-top{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.tabs{display:flex;gap:4px;flex:1}
+.tab-btn{flex:1;padding:7px 4px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text2);font-size:12px;font-weight:500;text-align:center;cursor:pointer;transition:all .15s}
+.tab-btn.active{border-color:var(--blue);color:var(--blue);background:rgba(88,166,255,.08)}
+.period-nav-bottom{display:flex;align-items:center;gap:8px}
+.nav-arrow{background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text2);width:32px;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;transition:all .15s;flex-shrink:0;user-select:none}
+.nav-arrow:hover:not(.disabled){border-color:var(--blue);color:var(--blue);background:rgba(88,166,255,.08)}
+.nav-arrow.disabled{opacity:.3;cursor:default;pointer-events:none}
+.period-label-wrap{flex:1;text-align:center}
+.period-label{font-size:12px;font-weight:600;color:var(--text);font-family:'DM Mono',monospace;display:block}
+.period-sublabel{font-size:10px;color:var(--text2);margin-top:1px;display:block}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px}
+.card.wide{grid-column:span 2}
+.card-label{font-size:11px;color:var(--text2);margin-bottom:4px}
+.card-num{font-family:'DM Mono',monospace;font-size:24px;font-weight:700}
+.card-num.red{color:var(--red)}.card-num.blue{color:var(--blue)}.card-num.amber{color:var(--amber)}.card-num.green{color:var(--green)}.card-num.purple{color:var(--purple)}
+.card-delta{font-size:10px;margin-top:3px;font-family:'DM Mono',monospace}
+.card-delta.up{color:var(--green)}.card-delta.down{color:var(--red)}.card-delta.neutral{color:var(--text2)}
+.section{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:10px}
+.section-title{font-size:13px;font-weight:700;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.section-meta{font-size:10px;color:var(--text2);font-weight:400;font-family:'DM Mono',monospace}
+.scroll-body{max-height:200px;overflow-y:auto;padding-right:4px}
+.scroll-body::-webkit-scrollbar{width:6px}
+.scroll-body::-webkit-scrollbar-track{background:transparent}
+.scroll-body::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.bar-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.bar-label{font-size:11px;color:var(--text2);width:100px;flex-shrink:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{flex:1;height:16px;background:var(--bg);border-radius:4px;overflow:hidden}
+.bar-fill{height:100%;border-radius:4px;transition:width .3s;min-width:2px}
+.bar-val{font-family:'DM Mono',monospace;font-size:11px;width:28px;flex-shrink:0}
+.bar-fill-wrap{flex:1;height:16px;background:var(--bg);border-radius:4px;overflow:hidden;display:flex}
+.bar-fill-personal{height:100%;background:#3fb950cc}
+.bar-fill-team{height:100%;background:#484f5888}
+.proc-split{display:flex;gap:10px;font-size:10px;color:var(--text2);margin-bottom:8px;align-items:center}
+.proc-split-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.card-sub{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.card-sub-item{flex:1;min-width:0;background:var(--bg);border-radius:6px;padding:5px 6px;text-align:center}
+.card-sub-num{font-family:'DM Mono',monospace;font-size:13px;font-weight:700}
+.card-sub-lbl{font-size:9px;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-top:1px}
+.chart-wrap{position:relative;height:200px;margin-bottom:4px}
+.chart-wrap.tall{height:240px}
+.donut-row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:center}
+.donut-row .chart-wrap{height:120px;margin-bottom:0}
+.legend{font-size:11px;min-width:0}
+.legend-row{display:flex;align-items:center;gap:5px;padding:2px 0;min-width:0}
+.legend-swatch{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.legend-label{color:var(--text2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend-val{font-family:'DM Mono',monospace;color:var(--text);flex-shrink:0}
+.legend-pct{font-family:'DM Mono',monospace;color:var(--text3);font-size:10px;margin-left:3px;flex-shrink:0}
+.hosp-toggle{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.hosp-chip{padding:4px 9px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .15s;user-select:none}
+.hosp-chip.off{opacity:.35}
+/* Referral analysis */
+.ref-mode-toggle{display:flex;gap:0;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:3px;margin-bottom:12px}
+.ref-mode-btn{flex:1;padding:7px 6px;border:none;background:transparent;color:var(--text2);font-size:11px;font-weight:600;border-radius:6px;cursor:pointer;transition:all .15s;font-family:inherit}
+.ref-mode-btn.active{background:var(--surface);color:var(--blue);border:1px solid var(--blue)}
+.sub-panel{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:10px}
+.sub-panel:last-child{margin-bottom:0}
+.sub-panel-title{font-size:12px;font-weight:600;margin-bottom:8px;color:var(--text)}
+/* Stacked donut compare */
+.donut-compare{display:flex;flex-direction:column;gap:10px}
+.donut-col{background:rgba(0,0,0,.15);border-radius:6px;padding:10px}
+.donut-col-title{font-size:11px;font-weight:700;text-align:left;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.donut-col-title.new-pts{color:var(--amber)}
+.donut-col-title.procs{color:var(--red)}
+.donut-inner{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:center}
+.donut-inner .chart-wrap{height:110px;margin-bottom:0}
+/* Yield table */
+.yield-table{width:100%;font-size:11px;border-collapse:collapse}
+.yield-table th{font-size:10px;color:var(--text2);font-weight:500;padding:5px 4px;border-bottom:1px solid var(--border);text-align:left;cursor:pointer;user-select:none;text-transform:uppercase;letter-spacing:.3px}
+.yield-table th.num{text-align:right}
+.yield-table th:hover{color:var(--blue)}
+.yield-table th.sorted{color:var(--blue)}
+.yield-table td{padding:6px 4px;border-bottom:1px solid rgba(48,54,61,.5)}
+.yield-table td.num{text-align:right;font-family:'DM Mono',monospace}
+.yield-table td.provider{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
+.yield-high{color:var(--green);font-weight:600}
+.yield-mid{color:var(--amber);font-weight:600}
+.yield-low{color:var(--text2);font-weight:600}
+.yield-zero{color:var(--text3);font-weight:600}
+/* Recent & table */
+.recent-list{list-style:none}
+.recent-list li{padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;display:flex;justify-content:space-between}
+.recent-list li:last-child{border:none}
+.recent-date{color:var(--text2);font-family:'DM Mono',monospace;font-size:11px}
+.recent-tag{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:500}
+.recent-tag.proc{background:rgba(248,81,73,.15);color:var(--red)}
+.recent-tag.visit{background:rgba(88,166,255,.15);color:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{text-align:left;color:var(--text2);font-weight:500;padding:6px 4px;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;white-space:nowrap}
+td{padding:5px 4px;border-bottom:1px solid var(--border)}
+.search-box{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:12px;margin-bottom:8px;outline:none}
+.search-box:focus{border-color:var(--blue)}
+.pager{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:8px;font-size:12px;color:var(--text2)}
+.pager button{background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:4px 10px;cursor:pointer;font-size:11px}
+.pager button:disabled{opacity:.3;cursor:default}
+.hosp-dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px;vertical-align:middle}
+.print-only{display:none}
+@media print{
+  @page{margin:.4in;size:letter}
+  :root{--bg:#fff;--surface:#fff;--border:#cfd5dc;--text:#111418;--text2:#4a5159;--text3:#6e757d}
+  body{background:#fff;color:#111;padding:0;max-width:none;font-size:11px}
+  .icon-btn,.header-badge,.status-bar,.nav-arrow,.pager,.search-box,#recentSection,#tableSection{display:none!important}
+  .sticky-wrap{position:static;background:none;box-shadow:none;backdrop-filter:none;border:none;margin:0 0 12px 0;padding:0}
+  .section,.card{break-inside:avoid;page-break-inside:avoid;box-shadow:none}
+  .scroll-body{max-height:none!important;overflow:visible!important}
+  .print-only{display:block!important;font-size:10px;color:#555;margin-bottom:8px}
+}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>📊 Clinical Productivity</h1>
+  <div class="header-right">
+    <div class="icon-btn" onclick="window.print()">🖨️ PDF</div>
+    <div class="header-badge" id="lifetimeBadge" onclick="toggleAllTime()">
+      <div class="grand-num" id="grandTotal">—</div>
+      <div class="grand-label" id="badgeLabel">Lifetime</div>
+    </div>
+  </div>
+</div>
+<div class="print-only" id="printHeader"></div>
+<div class="status-bar">
+  <div class="status-dot" id="statusDot"></div>
+  <span id="statusText">Loading…</span>
+</div>
+<div class="lifetime-strip">
+  <div class="ls-card"><div class="ls-num" id="lsAll">—</div><div class="ls-lbl">All</div></div>
+  <div class="ls-card"><div class="ls-num red" id="lsProc">—</div><div class="ls-lbl">Proc</div></div>
+  <div class="ls-card"><div class="ls-num blue" id="lsVisit">—</div><div class="ls-lbl">Visits</div></div>
+  <div class="ls-card"><div class="ls-num amber" id="lsNew">—</div><div class="ls-lbl">New Pts</div></div>
+</div>
+<div class="sticky-wrap" id="stickyWrap">
+  <div class="period-nav">
+    <div class="period-nav-top">
+      <div class="tabs">
+        <div class="tab-btn active" data-period="week" onclick="switchPeriod('week')">Week</div>
+        <div class="tab-btn" data-period="month" onclick="switchPeriod('month')">Month</div>
+        <div class="tab-btn" data-period="year" onclick="switchPeriod('year')">Year</div>
+      </div>
+    </div>
+    <div class="period-nav-bottom">
+      <div class="nav-arrow" id="navPrev" onclick="shiftOffset(1)">◀</div>
+      <div class="period-label-wrap">
+        <span class="period-label" id="periodLabel">—</span>
+        <span class="period-sublabel" id="periodSublabel"></span>
+      </div>
+      <div class="nav-arrow disabled" id="navNext" onclick="shiftOffset(-1)">▶</div>
+    </div>
+  </div>
+</div>
+<div class="cards">
+  <div class="card">
+    <div class="card-label">Procedures</div>
+    <div class="card-num red" id="cProc">—</div>
+    <div class="card-delta" id="dProc"></div>
+    <div class="card-sub">
+      <div class="card-sub-item">
+        <div class="card-sub-num red" id="cProcPersonal">—</div>
+        <div class="card-sub-lbl">Personal</div>
+      </div>
+      <div class="card-sub-item">
+        <div class="card-sub-num" style="color:#f8514977" id="cProcInpatient">—</div>
+        <div class="card-sub-lbl">Inpatient</div>
+      </div>
+      <div class="card-sub-item">
+        <div class="card-sub-num" style="color:var(--text3)" id="cProcTeam">—</div>
+        <div class="card-sub-lbl">Team</div>
+      </div>
+    </div>
+  </div>
+  <div class="card"><div class="card-label">Clinic Visits</div><div class="card-num blue" id="cVisit">—</div><div class="card-delta" id="dVisit"></div></div>
+  <div class="card"><div class="card-label">New Patients</div><div class="card-num amber" id="cNew">—</div><div class="card-delta" id="dNew"></div></div>
+  <div class="card"><div class="card-label">Return Patients</div><div class="card-num green" id="cReturn">—</div><div class="card-delta" id="dReturn"></div></div>
+  <div class="card wide"><div class="card-label">Total Activity</div><div class="card-num purple" id="cTotal">—</div><div class="card-delta" id="dTotal"></div></div>
+</div>
+<div class="section">
+  <div class="section-title">⚡ Productivity Highlights</div>
+  <div class="lifetime-strip" style="margin-bottom:0">
+    <div class="ls-card"><div class="ls-num blue" id="hClinicDays">—</div><div class="ls-lbl">Clinic Days</div></div>
+    <div class="ls-card"><div class="ls-num amber" id="hNewPerDay">—</div><div class="ls-lbl">New / Day</div></div>
+    <div class="ls-card"><div class="ls-num purple" id="hPtPerDay">—</div><div class="ls-lbl">Pts / Day</div></div>
+    <div class="ls-card"><div class="ls-num green" id="hBusiest">—</div><div class="ls-lbl">Busy Day</div></div>
+  </div>
+</div>
+<div class="section">
+  <div class="section-title">📈 Trend</div>
+  <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+</div>
+<div class="section">
+  <div class="section-title">🔬 Procedure Breakdown</div>
+  <div class="proc-split">
+    <div class="proc-split-dot" style="background:var(--red)"></div><span>Personal</span>
+    <div class="proc-split-dot" style="background:var(--red);opacity:.45;margin-left:6px"></div><span>Inpatient</span>
+    <div class="proc-split-dot" style="background:var(--red);opacity:.18;margin-left:6px"></div><span>Team</span>
+  </div>
+  <div class="scroll-body"><div id="procBars"></div></div>
+</div>
+<div class="section">
+  <div class="section-title">📍 Procedures by Location</div>
+  <div class="proc-split">
+    <div class="proc-split-dot" style="background:currentColor;color:var(--text2)"></div><span>Personal</span>
+    <div class="proc-split-dot" style="background:var(--text3);margin-left:6px"></div><span>Inpatient</span>
+    <div class="proc-split-dot" style="background:var(--text3);opacity:.4;margin-left:6px"></div><span>Team</span>
+  </div>
+  <div id="locBars"></div>
+</div>
+<div class="section">
+  <div class="section-title">🏥 Procedures by Hospital Over Time</div>
+  <div class="hosp-toggle" id="hospToggle"></div>
+  <div class="chart-wrap tall"><canvas id="hospChart"></canvas></div>
+</div>
+<div class="section">
+  <div class="section-title">📊 Referral Analysis <span class="section-meta" id="referralMeta"></span></div>
+  <div class="ref-mode-toggle">
+    <button class="ref-mode-btn active" data-mode="new" onclick="setRefMode('new')">New Patients</button>
+    <button class="ref-mode-btn" data-mode="proc" onclick="setRefMode('proc')">Procedures</button>
+    <button class="ref-mode-btn" data-mode="both" onclick="setRefMode('both')">Both</button>
+  </div>
+  <div class="sub-panel">
+    <div class="sub-panel-title">👨‍⚕️ Referring Specialty Mix</div>
+    <div id="specMixBody"></div>
+  </div>
+  <div class="sub-panel">
+    <div class="sub-panel-title">🏛️ Sutter vs Non-Sutter</div>
+    <div id="groupMixBody"></div>
+    <div style="margin-top:8px;font-size:10px;color:var(--text2);margin-bottom:4px">Top referring groups</div>
+    <div class="scroll-body" style="max-height:140px"><div id="groupBars"></div></div>
+  </div>
+  <div class="sub-panel">
+    <div class="sub-panel-title">👥 Top Referring Providers</div>
+    <div class="scroll-body" id="refProvidersBody"></div>
+  </div>
+</div>
+<div class="section" id="recentSection">
+  <div class="section-title">🕐 Recent Activity</div>
+  <ul class="recent-list" id="recentList"></ul>
+</div>
+<div class="section" id="tableSection">
+  <div class="section-title">📋 Full Data Log</div>
+  <input class="search-box" id="searchBox" placeholder="Search…" oninput="renderTable()">
+  <div style="overflow-x:auto"><table><thead><tr>
+    <th onclick="sortTable('Date')">Date</th>
+    <th onclick="sortTable('Location')">Loc</th>
+    <th onclick="sortTable('Category')">Cat</th>
+    <th onclick="sortTable('Subtype')">Type</th>
+    <th onclick="sortTable('Count')">Ct</th>
+    <th onclick="sortTable('Referring_Provider')">Ref</th>
+    <th onclick="sortTable('Specialty')">Spec</th>
+    <th onclick="sortTable('Group')">Group</th>
+  </tr></thead><tbody id="tableBody"></tbody></table></div>
+  <div class="pager">
+    <button id="prevBtn" onclick="changePage(-1)">← Prev</button>
+    <span id="pageInfo"></span>
+    <button id="nextBtn" onclick="changePage(1)">Next →</button>
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+async function loadData() {
+    try {
+        const response = await fetch("https://script.google.com/macros/s/AKfycbzHTNZIZAbfLAuEIAe5EaIhuUbUuOvXY1QiKK4tDtTCW6SqElhhuP37r5y6VKaF6Jph/exec");
+        const json = await response.json();
+        const headers = ["Date","Location","Category","Subtype","Count","Referring_Provider","My_Patient","Specialty","Group","Notes"];
+
+        // Map raw JSON objects to CSV string rows based on headers
+        const csvRows = json.map(r => 
+            headers.map(h => {
+                const val = r[h] === undefined ? '' : r[h];
+                // Escape simple cases for CSV
+                return String(val).includes(',') ? `"${val}"` : val;
+            }).join(',')
+        ).join("\n");
+        return headers.join(",") + "\n" + csvRows;
+    } catch(e) {
+        console.error("Fetch failed", e);
+        return "";
+    }
+}
+// ── DATA BRIDGE ──
+async function initAnalyticsBridge() {
+  const secret = prompt("Enter Access Code:");
+  if (secret !== "7337337") {
+      alert("Access Denied");
+      document.body.innerHTML = '<div style="padding:20px; font-family:sans-serif;">Access Denied</div>';
+      return;
+  }
+  
+  document.getElementById('statusText').textContent = "Syncing live data...";
+  try {
+    const response = await fetch("https://script.google.com/macros/s/AKfycbzHTNZIZAbfLAuEIAe5EaIhuUbUuOvXY1QiKK4tDtTCW6SqElhhuP37r5y6VKaF6Jph/exec");
+    const data = await response.json();
+    
+    // NATIVE JSON INGESTION: Format the incoming JSON to match internal expectations
+    csvData = data.map(r => ({
+      ...r,
+      _date: new Date(r.Date),
+      _count: parseInt(r.Count) || 1
+    })).sort((a,b) => b._date - a._date);
+
+    document.getElementById('statusDot').classList.remove('error');
+    document.getElementById('statusText').textContent = `Loaded · ${csvData.length} records · Google Sheets · ${new Date().toLocaleDateString()}`;
+    
+    // We already have the data, skip the CSV parse and just run UI
+    renderDashFromJSON();
+  } catch (e) {
+    document.getElementById('statusDot').classList.add('error');
+    document.getElementById('statusText').textContent = "Bridge failed.";
+    console.error(e);
+  }
+}
+
+// Replacement for the boot/render logic using already-parsed json
+function renderDashFromJSON() {
+    // Re-use your existing logic by bypassing the CSV parse
+    // Just re-inject our already-prepared csvData into the UI flow
+    let all=0,proc=0,visit=0,newp=0;
+    csvData.forEach(r=>{all+=r._count;if(r.Category==='Procedure')proc+=r._count;if(r.Category==='Visit')visit+=r._count;if(r.Subtype==='New Patient')newp+=r._count;});
+    document.getElementById('grandTotal').textContent=all;
+    document.getElementById('lsAll').textContent=all;
+    document.getElementById('lsProc').textContent=proc;
+    document.getElementById('lsVisit').textContent=visit;
+    document.getElementById('lsNew').textContent=newp;
+    
+    // hosp toggles
+    const hosps=[...new Set(csvData.filter(r=>r.Category==='Procedure'&&r.Location).map(r=>r.Location))].sort();
+    hosps.forEach(h=>hospVisible[h]=true);
+    document.getElementById('hospToggle').innerHTML=hosps.map(h=>{
+      const c=HC(h);
+      return `<div class="hosp-chip" id="chip-${h.replace(/\s/g,'_')}" style="background:${c}22;color:${c};border-color:${c}44" onclick="toggleHosp('${h}')">${h}</div>`;
+    }).join('');
+    
+    tblData=[...csvData];
+    updateAll();
+    observePin();
+}
+
+// Start the bridge on page load
+window.addEventListener('DOMContentLoaded', initAnalyticsBridge);
+
+const HOSP_COLORS = {
+  'Sequoia Hospital':'#58a6ff','Mills Peninsula':'#3fb950',
+  'EPA':'#d29922','Clinic':'#bc8cff','CPMC':'#f85149'
+};
+const HC = n => HOSP_COLORS[n]||'#8b949e';
+const SPEC_COLORS = {'PCP':'#58a6ff','Cardiology':'#f85149','Other':'#8b949e'};
+const OTHER_COLORS = ['#d29922','#bc8cff','#3fb950','#79c0ff','#ffa657','#f0883e'];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+function bucketSpec(s){ const t=(s||'').trim(); if(!t)return null; if(t==='PCP')return 'PCP'; if(t==='Cardiology')return 'Cardiology'; return 'Other'; }
+function bucketGroup(g){ const t=(g||'').trim(); if(!t)return null; return t.toLowerCase().startsWith('sutter')?'Sutter':'Non-Sutter'; }
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let csvData=[], period='week', offset=0, allTime=false;
+let tChart=null, hChart=null, hospVisible={};
+let refMode='new', ySort='newPts', ySortAsc=false;
+let refCharts={};
+let tblData=[], tblPage=0, tblSortKey='Date', tblSortAsc=false;
+const PAGE=20;
+
+// ── PARSE ─────────────────────────────────────────────────────────────────────
+function parseCSV(txt){
+  const lines=txt.trim().split('\n');
+  const hdr=lines[0].split(',').map(h=>h.trim());
+  return lines.slice(1).map(line=>{
+    const vals=splitLine(line);
+    const r={};
+    hdr.forEach((h,i)=>r[h]=(vals[i]||'').trim());
+    r._date=new Date(r.Date+'T12:00:00');
+    r._count=parseInt(r.Count)||1;
+    return r;
+  }).filter(r=>!isNaN(r._date)&&r.Date);
+}
+function splitLine(l){
+  const res=[]; let cur='',inQ=false;
+  for(let i=0;i<l.length;i++){
+    const c=l[i];
+    if(c==='"')inQ=!inQ;
+    else if(c===','&&!inQ){res.push(cur.trim());cur='';}
+    else cur+=c;
+  }
+  res.push(cur.trim());
+  return res;
+}
+
+// ── PERIOD HELPERS ────────────────────────────────────────────────────────────
+function getRange(p,off){
+  const now=new Date(); let start,end;
+  if(p==='week'){
+    const day=now.getDay(), diff=now.getDate()-day+(day===0?-6:1);
+    start=new Date(now.getFullYear(),now.getMonth(),diff,0,0,0);
+    start.setDate(start.getDate()-off*7);
+    end=new Date(start); end.setDate(end.getDate()+6); end.setHours(23,59,59);
+  }else if(p==='month'){
+    const y=now.getFullYear(), m=now.getMonth()-off;
+    start=new Date(y,m,1,0,0,0); end=new Date(y,m+1,0,23,59,59);
+  }else{
+    const y=now.getFullYear()-off;
+    start=new Date(y,0,1,0,0,0); end=new Date(y,11,31,23,59,59);
+  }
+  return {start,end};
+}
+function filtered(p,off){
+  if(allTime)return csvData.slice();
+  const {start,end}=getRange(p,off);
+  return csvData.filter(r=>r._date>=start&&r._date<=end);
+}
+function fmtLabel(p,off){
+  const {start,end}=getRange(p,off);
+  if(p==='week')return MONTHS[start.getMonth()]+' '+start.getDate()+' – '+MONTHS[end.getMonth()]+' '+end.getDate()+', '+end.getFullYear();
+  if(p==='month')return MONTHS[start.getMonth()]+' '+start.getFullYear();
+  return String(start.getFullYear());
+}
+function fmtHint(p,off){
+  if(off===0)return 'Current '+p;
+  if(off===1)return p==='week'?'Last week':p==='month'?'Last month':'Last year';
+  return off+' '+p+'s ago';
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+function boot(){
+  try{
+    csvData=parseCSV(RAW).sort((a,b)=>b._date-a._date);
+    document.getElementById('statusDot').classList.remove('error');
+    document.getElementById('statusText').textContent='Loaded · '+csvData.length+' records · Google Sheets · May 30 2026';
+    // lifetime strip
+    let all=0,proc=0,visit=0,newp=0;
+    csvData.forEach(r=>{all+=r._count;if(r.Category==='Procedure')proc+=r._count;if(r.Category==='Visit')visit+=r._count;if(r.Subtype==='New Patient')newp+=r._count;});
+    document.getElementById('grandTotal').textContent=all;
+    document.getElementById('lsAll').textContent=all;
+    document.getElementById('lsProc').textContent=proc;
+    document.getElementById('lsVisit').textContent=visit;
+    document.getElementById('lsNew').textContent=newp;
+    // hosp toggles
+    const hosps=[...new Set(csvData.filter(r=>r.Category==='Procedure'&&r.Location).map(r=>r.Location))].sort();
+    hosps.forEach(h=>hospVisible[h]=true);
+    document.getElementById('hospToggle').innerHTML=hosps.map(h=>{
+      const c=HC(h);
+      return `<div class="hosp-chip" id="chip-${h.replace(/\s/g,'_')}" style="background:${c}22;color:${c};border-color:${c}44" onclick="toggleHosp('${h}')">${h}</div>`;
+    }).join('');
+    tblData=[...csvData];
+    updateAll();
+    observePin();
+  }catch(e){
+    document.getElementById('statusDot').classList.add('error');
+    document.getElementById('statusText').textContent='Error: '+e.message;
+    console.error(e);
+  }
+}
+
+// ── CONTROLS ──────────────────────────────────────────────────────────────────
+function switchPeriod(p){
+  period=p; offset=0; allTime=false;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.period===p));
+  document.getElementById('lifetimeBadge').classList.remove('active');
+  document.getElementById('badgeLabel').textContent='Lifetime';
+  updateAll();
+}
+function shiftOffset(d){
+  if(allTime)return;
+  const n=offset+d; if(n<0)return;
+  offset=n; updateAll();
+}
+function toggleAllTime(){
+  allTime=!allTime;
+  const b=document.getElementById('lifetimeBadge');
+  if(allTime){b.classList.add('active');document.getElementById('badgeLabel').textContent='← exit';document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));}
+  else{b.classList.remove('active');document.getElementById('badgeLabel').textContent='Lifetime';document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.period===period));}
+  updateAll();
+}
+function setRefMode(m){
+  refMode=m;
+  document.querySelectorAll('.ref-mode-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
+  updateReferral(filtered(period,offset));
+}
+function toggleHosp(n){
+  hospVisible[n]=!hospVisible[n];
+  document.getElementById('chip-'+n.replace(/\s/g,'_')).classList.toggle('off',!hospVisible[n]);
+  renderHospChart();
+}
+
+// ── MAIN UPDATE ───────────────────────────────────────────────────────────────
+function updateAll(){
+  const f=filtered(period,offset), fp=filtered(period,offset+1);
+  // cards
+  let proc=0,visit=0,newp=0,ret=0,tot=0,pp=0,pv=0,pn=0,pr=0,pt=0,procPersonal=0,procInpatient=0,procTeam=0;
+  f.forEach(r=>{tot+=r._count;if(r.Category==='Procedure'){proc+=r._count;const ref=(r.Referring_Provider||'').toLowerCase().trim();if(ref===''||ref==='n/a')procTeam+=r._count;else if(ref==='inpatient')procInpatient+=r._count;else procPersonal+=r._count;}if(r.Category==='Visit')visit+=r._count;if(r.Subtype==='New Patient')newp+=r._count;if(r.Subtype==='Return Patient')ret+=r._count;});
+  fp.forEach(r=>{pt+=r._count;if(r.Category==='Procedure')pp+=r._count;if(r.Category==='Visit')pv+=r._count;if(r.Subtype==='New Patient')pn+=r._count;if(r.Subtype==='Return Patient')pr+=r._count;});
+  set('cProc',proc);set('cVisit',visit);set('cNew',newp);set('cReturn',ret);set('cTotal',tot);
+  set('cProcPersonal',procPersonal);set('cProcInpatient',procInpatient);set('cProcTeam',procTeam);
+  delta('dProc',proc,pp);delta('dVisit',visit,pv);delta('dNew',newp,pn);delta('dReturn',ret,pr);delta('dTotal',tot,pt);
+  // nav
+  if(allTime){
+    set('periodLabel','All Time');set('periodSublabel','');
+    document.getElementById('navPrev').classList.add('disabled');
+    document.getElementById('navNext').classList.add('disabled');
+  }else{
+    set('periodLabel',fmtLabel(period,offset));
+    set('periodSublabel',fmtHint(period,offset));
+    document.getElementById('navPrev').classList.remove('disabled');
+    document.getElementById('navNext').classList.toggle('disabled',offset===0);
+  }
+  document.getElementById('printHeader').textContent='Period: '+(allTime?'All Time':fmtLabel(period,offset))+' · Generated '+new Date().toLocaleString();
+  // sections
+  renderTrend(f);
+  renderHospChart();
+  renderProcBars(f);
+  renderLocBars(f);
+  updateReferral(f);
+  renderHighlights(f);
+  renderRecent();
+  renderTable();
+}
+function set(id,v){document.getElementById(id).textContent=v;}
+function delta(id,cur,prev){
+  const el=document.getElementById(id);
+  if(allTime||prev===0){el.textContent='';return;}
+  const d=cur-prev;
+  if(d===0){el.textContent='= same as prior';el.className='card-delta neutral';return;}
+  el.textContent=(d>0?'▲':'▼')+Math.abs(d)+' vs prior '+period;
+  el.className='card-delta '+(d>0?'up':'down');
+}
+
+// ── HIGHLIGHTS ────────────────────────────────────────────────────────────────
+function renderHighlights(f){
+  const days=new Set(), byDay={};
+  let newp=0, tv=0;
+  f.forEach(r=>{if(r.Category==='Visit'){days.add(r.Date);byDay[r.Date]=(byDay[r.Date]||0)+r._count;tv+=r._count;if(r.Subtype==='New Patient')newp+=r._count;}});
+  const nd=days.size;
+  let bn=0; Object.values(byDay).forEach(c=>{if(c>bn)bn=c;});
+  set('hClinicDays',nd||'—');
+  set('hNewPerDay',nd?(newp/nd).toFixed(1):'—');
+  set('hPtPerDay',nd?(tv/nd).toFixed(1):'—');
+  set('hBusiest',bn||'—');
+}
+
+// ── TREND ─────────────────────────────────────────────────────────────────────
+function renderTrend(f){
+  // 4 datasets: personal procs, inpatient procs, team procs, visits
+  let labels=[], pPers={}, pInpt={}, pTeam={}, vB={};
+  function addProc(k,r){
+    const t=procType(r);
+    if(t==='personal')pPers[k]=(pPers[k]||0)+r._count;
+    else if(t==='inpatient')pInpt[k]=(pInpt[k]||0)+r._count;
+    else pTeam[k]=(pTeam[k]||0)+r._count;
+  }
+  if(allTime){
+    const map={};
+    csvData.forEach(r=>{
+      const ym=r._date.getFullYear()+'-'+String(r._date.getMonth()+1).padStart(2,'0');
+      if(!map[ym])map[ym]={pers:0,inpt:0,team:0,v:0};
+      if(r.Category==='Procedure'){const t=procType(r);if(t==='personal')map[ym].pers+=r._count;else if(t==='inpatient')map[ym].inpt+=r._count;else map[ym].team+=r._count;}
+      else map[ym].v+=r._count;
+    });
+    Object.keys(map).sort().forEach(ym=>{
+      const[y,m]=ym.split('-');const lb=MONTHS[parseInt(m)-1]+" '"+y.slice(2);
+      labels.push(lb);pPers[lb]=map[ym].pers;pInpt[lb]=map[ym].inpt;pTeam[lb]=map[ym].team;vB[lb]=map[ym].v;
+    });
+  }else if(period==='week'){
+    labels=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    labels.forEach(d=>{pPers[d]=0;pInpt[d]=0;pTeam[d]=0;vB[d]=0;});
+    f.forEach(r=>{const k=DAY_NAMES[r._date.getDay()];if(r.Category==='Procedure')addProc(k,r);else vB[k]=(vB[k]||0)+r._count;});
+  }else if(period==='month'){
+    const{start}=getRange('month',offset);
+    const dim=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
+    labels=Array.from({length:dim},(_,i)=>String(i+1));
+    labels.forEach(d=>{pPers[d]=0;pInpt[d]=0;pTeam[d]=0;vB[d]=0;});
+    f.forEach(r=>{const k=String(r._date.getDate());if(r.Category==='Procedure')addProc(k,r);else vB[k]=(vB[k]||0)+r._count;});
+  }else{
+    labels=MONTHS.slice();
+    labels.forEach(m=>{pPers[m]=0;pInpt[m]=0;pTeam[m]=0;vB[m]=0;});
+    f.forEach(r=>{const k=MONTHS[r._date.getMonth()];if(r.Category==='Procedure')addProc(k,r);else vB[k]=(vB[k]||0)+r._count;});
+  }
+  const ctx=document.getElementById('trendChart').getContext('2d');
+  if(tChart)tChart.destroy();
+  tChart=new Chart(ctx,{type:'bar',data:{labels,datasets:[
+    {label:'Personal',data:labels.map(l=>pPers[l]||0),backgroundColor:'rgba(248,81,73,.85)',borderRadius:3,stack:'proc'},
+    {label:'Inpatient',data:labels.map(l=>pInpt[l]||0),backgroundColor:'rgba(248,81,73,.45)',borderRadius:3,stack:'proc'},
+    {label:'Team',data:labels.map(l=>pTeam[l]||0),backgroundColor:'rgba(248,81,73,.18)',borderRadius:3,stack:'proc'},
+    {label:'Visits',data:labels.map(l=>vB[l]||0),backgroundColor:'rgba(88,166,255,.7)',borderRadius:3,stack:'visit'}
+  ]},options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:true,labels:{color:'#8b949e',font:{size:10},boxWidth:10,padding:8}}},
+    scales:{x:{stacked:true,ticks:{color:'#484f58',font:{size:9},maxRotation:45},grid:{display:false}},
+            y:{stacked:true,ticks:{color:'#484f58',font:{size:10}},grid:{color:'rgba(48,54,61,.5)'}}}}});
+}
+
+// ── HOSPITAL CHART ────────────────────────────────────────────────────────────
+function renderHospChart(){
+  const hosps=([...new Set(csvData.filter(r=>r.Category==='Procedure'&&r.Location).map(r=>r.Location))].sort()).filter(h=>hospVisible[h]);
+  let labels=[], displayLabels=[], map={};
+  if(allTime||period==='year'){
+    const rows=allTime?csvData:filtered('year',offset);
+    rows.forEach(r=>{if(r.Category!=='Procedure')return;const ym=r._date.getFullYear()+'-'+String(r._date.getMonth()+1).padStart(2,'0');if(!map[ym])map[ym]={};map[ym][r.Location]=(map[ym][r.Location]||0)+r._count;});
+    labels=Object.keys(map).sort();
+    displayLabels=labels.map(ym=>{const[y,m]=ym.split('-');return MONTHS[parseInt(m)-1]+" '"+y.slice(2);});
+  }else if(period==='month'){
+    const rows=filtered('month',offset);const{start}=getRange('month',offset);
+    const dim=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
+    labels=Array.from({length:dim},(_,i)=>String(i+1));displayLabels=labels;
+    rows.forEach(r=>{if(r.Category!=='Procedure')return;const k=String(r._date.getDate());if(!map[k])map[k]={};map[k][r.Location]=(map[k][r.Location]||0)+r._count;});
+  }else{
+    const rows=filtered('week',offset);
+    labels=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];displayLabels=labels;
+    rows.forEach(r=>{if(r.Category!=='Procedure')return;const k=DAY_NAMES[r._date.getDay()];if(!map[k])map[k]={};map[k][r.Location]=(map[k][r.Location]||0)+r._count;});
+  }
+  // Build per-hospital personal/inpatient/team maps
+  const mapP={}, mapI={}, mapT={};
+  const srcRows=allTime?csvData:filtered(period==='year'?'year':period==='month'?'month':'week',offset);
+  srcRows.forEach(r=>{
+    if(r.Category!=='Procedure'||!hospVisible[r.Location])return;
+    const k=period==='week'?DAY_NAMES[r._date.getDay()]:
+             (allTime||period==='year')?r._date.getFullYear()+'-'+String(r._date.getMonth()+1).padStart(2,'0'):
+             String(r._date.getDate());
+    const t=procType(r);
+    if(t==='personal'){if(!mapP[k])mapP[k]={};mapP[k][r.Location]=(mapP[k][r.Location]||0)+r._count;}
+    else if(t==='inpatient'){if(!mapI[k])mapI[k]={};mapI[k][r.Location]=(mapI[k][r.Location]||0)+r._count;}
+    else{if(!mapT[k])mapT[k]={};mapT[k][r.Location]=(mapT[k][r.Location]||0)+r._count;}
+  });
+  const ctx=document.getElementById('hospChart').getContext('2d');
+  if(hChart)hChart.destroy();
+  const datasets=[];
+  hosps.forEach(h=>{
+    const c=HC(h);
+    datasets.push({label:h+' Personal',data:labels.map(l=>(mapP[l]&&mapP[l][h])||0),backgroundColor:hexAlpha(c,.85),borderColor:c,borderWidth:1,borderRadius:3,stack:h});
+    datasets.push({label:h+' Inpatient',data:labels.map(l=>(mapI[l]&&mapI[l][h])||0),backgroundColor:hexAlpha(c,.45),borderColor:hexAlpha(c,.6),borderWidth:1,borderRadius:3,stack:h});
+    datasets.push({label:h+' Team',data:labels.map(l=>(mapT[l]&&mapT[l][h])||0),backgroundColor:hexAlpha(c,.18),borderColor:hexAlpha(c,.3),borderWidth:1,borderRadius:3,stack:h});
+  });
+  hChart=new Chart(ctx,{type:'bar',data:{labels:displayLabels,datasets},options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:true,labels:{color:'#8b949e',font:{size:10},boxWidth:10,padding:6,
+      filter:(item)=>item.text.includes('Personal')}},
+      tooltip:{mode:'index',intersect:false,callbacks:{
+        title:items=>items[0]?.label||'',
+        label:item=>{
+          const h=item.dataset.label.replace(/ (Personal|Inpatient|Team)$/,'');
+          const t=item.dataset.label.split(' ').pop();
+          return item.parsed.y>0?h+' '+t+': '+item.parsed.y:null;
+        }
+      }}},
+    scales:{x:{stacked:true,ticks:{color:'#484f58',font:{size:9},maxRotation:45},grid:{display:false}},
+            y:{stacked:true,ticks:{color:'#484f58',font:{size:10}},grid:{color:'rgba(48,54,61,.5)'}}}}});
+}
+
+// ── PROC / LOC BARS ───────────────────────────────────────────────────────────
+function procType(r){
+  // Returns 'personal' | 'inpatient' | 'team'
+  const ref=(r.Referring_Provider||'').toLowerCase().trim();
+  if(ref===''||ref==='n/a')return 'team';
+  if(ref==='inpatient')return 'inpatient';
+  return 'personal';
+}
+function hexAlpha(hex,a){
+  // returns hex color with alpha as rgba
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function renderProcBars(f){
+  const PROC_COLORS={'AF':'#f85149','SVT':'#58a6ff','PPM':'#3fb950','VT':'#d29922','AFL':'#ffa657','PVC':'#f0883e','ILR':'#79c0ff','CRT-D':'#7ee787','Lead extraction':'#a5d6ff','Watchman':'#bc8cff'};
+  const DEFS=['#58a6ff','#3fb950','#d29922','#bc8cff','#f85149','#79c0ff','#ffa657'];
+  const buckets={};
+  f.forEach(r=>{if(r.Category!=='Procedure')return;const k=r.Subtype;if(!buckets[k])buckets[k]={personal:0,inpatient:0,team:0};buckets[k][procType(r)]+=r._count;});
+  const keys=Object.keys(PROC_COLORS).filter(k=>buckets[k]);
+  const extra=Object.keys(buckets).filter(k=>!PROC_COLORS[k]);
+  const allKeys=[...keys,...extra];
+  if(!allKeys.length){document.getElementById('procBars').innerHTML='<div style="font-size:12px;color:var(--text2)">No data for this period</div>';return;}
+  const max=Math.max(...allKeys.map(k=>(buckets[k]?.personal||0)+(buckets[k]?.inpatient||0)+(buckets[k]?.team||0)));
+  const allKeysSort=[...allKeys].sort((a,b)=>{const ta=(buckets[b]?.personal||0)+(buckets[b]?.inpatient||0)+(buckets[b]?.team||0);const tb=(buckets[a]?.personal||0)+(buckets[a]?.inpatient||0)+(buckets[a]?.team||0);return ta-tb;});
+  document.getElementById('procBars').innerHTML=allKeysSort.map((lbl,i)=>{
+    const b=buckets[lbl]||{personal:0,inpatient:0,team:0};
+    const tot=b.personal+b.inpatient+b.team;
+    const clr=PROC_COLORS[lbl]||DEFS[i%DEFS.length];
+    return makeSplitBar(lbl,b,tot,max,clr);
+  }).join('');
+}
+function renderLocBars(f){
+  const buckets={};
+  f.forEach(r=>{if(r.Category!=='Procedure')return;const k=r.Location;if(!buckets[k])buckets[k]={personal:0,inpatient:0,team:0};buckets[k][procType(r)]+=r._count;});
+  const allKeys=Object.keys(buckets);
+  if(!allKeys.length){document.getElementById('locBars').innerHTML='<div style="font-size:12px;color:var(--text2)">No data for this period</div>';return;}
+  const max=Math.max(...allKeys.map(k=>(buckets[k]?.personal||0)+(buckets[k]?.inpatient||0)+(buckets[k]?.team||0)));
+  const sorted=[...allKeys].sort((a,b)=>{const ta=(buckets[b]?.personal||0)+(buckets[b]?.inpatient||0)+(buckets[b]?.team||0);const tb=(buckets[a]?.personal||0)+(buckets[a]?.inpatient||0)+(buckets[a]?.team||0);return ta-tb;});
+  document.getElementById('locBars').innerHTML=sorted.map(lbl=>{
+    const b=buckets[lbl]||{personal:0,inpatient:0,team:0};
+    const tot=b.personal+b.inpatient+b.team;
+    const clr=HC(lbl);
+    return makeSplitBar(lbl,b,tot,max,clr);
+  }).join('');
+}
+function makeSplitBar(lbl,b,tot,max,clr){
+  // 3 segments: personal=full color, inpatient=45% alpha, team=18% alpha
+  const pctTot=Math.max(Math.round(tot/max*100),1);
+  const pPers=tot?b.personal/tot*100:0;
+  const pInpt=tot?b.inpatient/tot*100:0;
+  const pTeam=tot?b.team/tot*100:0;
+  const cPers=clr;
+  const cInpt=hexAlpha(clr,.45);
+  const cTeam=hexAlpha(clr,.18);
+  const valHtml=`${b.personal>0?`<span style="color:${clr}">${b.personal}</span>`:''}${b.inpatient>0?`<span style="color:${hexAlpha(clr,.6)};margin-left:2px">+${b.inpatient}</span>`:''}${b.team>0?`<span style="color:var(--text3);margin-left:2px">+${b.team}</span>`:''}`;
+  return `<div class="bar-row">`+
+    `<div class="bar-label" title="${lbl}">${lbl}</div>`+
+    `<div class="bar-track">`+
+      `<div style="width:${pctTot}%;height:100%;display:flex;overflow:hidden;border-radius:4px">`+
+        `<div style="width:${pPers}%;background:${cPers};height:100%"></div>`+
+        `<div style="width:${pInpt}%;background:${cInpt};height:100%"></div>`+
+        `<div style="width:${pTeam}%;background:${cTeam};height:100%"></div>`+
+      `</div>`+
+    `</div>`+
+    `<div class="bar-val" style="width:auto;min-width:36px;font-size:10px">${valHtml||tot}</div>`+
+  `</div>`;
+}
+function renderBars(id,counts,colorMap){
+  const el=document.getElementById(id);
+  const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  if(!sorted.length){el.innerHTML='<div style="font-size:12px;color:var(--text2)">No data for this period</div>';return;}
+  const max=sorted[0][1];
+  const defs=['#58a6ff','#3fb950','#d29922','#bc8cff','#f85149','#79c0ff','#ffa657'];
+  el.innerHTML=sorted.map(([lbl,val],i)=>{
+    const pct=Math.round(val/max*100);
+    const clr=colorMap[lbl]||defs[i%defs.length];
+    return `<div class="bar-row"><div class="bar-label" title="${lbl}">${lbl}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${clr}"></div></div><div class="bar-val">${val}</div></div>`;
+  }).join('');
+}
+
+// ── REFERRAL ANALYSIS ─────────────────────────────────────────────────────────
+function getNewRefs(rows){return rows.filter(r=>r.Category==='Visit'&&r.Subtype==='New Patient'&&r.Referring_Provider&&r.Referring_Provider!=='N/A'&&r.Referring_Provider!=='Self'&&r.Referring_Provider!=='Self Referral');}
+function getProcRefs(rows){return rows.filter(r=>r.Category==='Procedure'&&r.Referring_Provider&&r.Referring_Provider!==''&&r.Referring_Provider!=='N/A'&&r.Referring_Provider!=='Inpatient');}
+
+function aggSpec(rows){
+  const b={'PCP':0,'Cardiology':0,'Other':0},od={};let tot=0;
+  rows.forEach(r=>{const bk=bucketSpec(r.Specialty);if(!bk)return;b[bk]+=r._count;tot+=r._count;if(bk==='Other'){const k=(r.Specialty||'Other').trim();od[k]=(od[k]||0)+r._count;}});
+  return{b,od,tot};
+}
+function aggGrp(rows){
+  const b={'Sutter':0,'Non-Sutter':0},ss={},ns={};let tot=0;
+  rows.forEach(r=>{const bk=bucketGroup(r.Group);if(!bk)return;b[bk]+=r._count;tot+=r._count;const g=(r.Group||'').trim();if(bk==='Sutter')ss[g]=(ss[g]||0)+r._count;else ns[g]=(ns[g]||0)+r._count;});
+  return{b,ss,ns,tot};
+}
+function mkDonut(cid,labels,vals,colors,tot){
+  const ctx=document.getElementById(cid).getContext('2d');
+  if(refCharts[cid]){refCharts[cid].destroy();delete refCharts[cid];}
+  if(!tot){ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);return;}
+  refCharts[cid]=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data:vals,backgroundColor:colors,borderColor:'#161b22',borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const p=tot?Math.round(c.parsed/tot*100):0;return c.label+': '+c.parsed+' ('+p+'%)';}}}}}});
+}
+function specLegend(agg){
+  const labels=['PCP','Cardiology','Other'];
+  let h=labels.map(l=>{const v=agg.b[l],p=agg.tot?Math.round(v/agg.tot*100):0;
+    return `<div class="legend-row"><div class="legend-swatch" style="background:${SPEC_COLORS[l]}"></div><div class="legend-label">${l}</div><div class="legend-val">${v}</div><div class="legend-pct">${p}%</div></div>`;
+  }).join('');
+  const od=Object.entries(agg.od).sort((a,b)=>b[1]-a[1]);
+  if(od.length){h+='<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:10px;color:var(--text3)">Other detail:</div>';
+    od.forEach(([k,v],i)=>{h+=`<div class="legend-row" style="padding:1px 0"><div class="legend-swatch" style="background:${OTHER_COLORS[i%OTHER_COLORS.length]}"></div><div class="legend-label" style="font-size:10px">${k}</div><div class="legend-val" style="font-size:10px">${v}</div></div>`;});}
+  return h;
+}
+function grpLegend(agg){
+  const labels=['Sutter','Non-Sutter'],colors=['#58a6ff','#d29922'];
+  let h=labels.map((l,i)=>{const v=agg.b[l],p=agg.tot?Math.round(v/agg.tot*100):0;
+    return `<div class="legend-row"><div class="legend-swatch" style="background:${colors[i]}"></div><div class="legend-label">${l}</div><div class="legend-val">${v}</div><div class="legend-pct">${p}%</div></div>`;
+  }).join('');
+  const ss=Object.entries(agg.ss).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  if(ss.length){h+='<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:10px;color:var(--text3)">Top Sutter sites:</div>';
+    ss.forEach(([k,v])=>{const s=k.replace(/^Sutter\s*-?\s*/i,'');h+=`<div class="legend-row" style="padding:1px 0"><div class="legend-swatch" style="background:#58a6ff66"></div><div class="legend-label" style="font-size:10px">${s}</div><div class="legend-val" style="font-size:10px">${v}</div></div>`;});}
+  return h;
+}
+
+function updateReferral(f){
+  const nr=getNewRefs(f), pr=getProcRefs(f);
+  const meta=document.getElementById('referralMeta');
+  if(refMode==='new')meta.textContent=nr.length+' attributed new visits';
+  else if(refMode==='proc')meta.textContent=pr.length+' attributed procedures';
+  else meta.textContent=nr.length+' new · '+pr.length+' procs';
+  renderSpecPanel(nr,pr);
+  renderGrpPanel(nr,pr);
+  renderProvsPanel(nr,pr);
+}
+
+function renderSpecPanel(nr,pr){
+  const body=document.getElementById('specMixBody');
+  const labels=['PCP','Cardiology','Other'],colors=labels.map(l=>SPEC_COLORS[l]);
+  if(refMode==='both'){
+    body.innerHTML=`<div class="donut-compare">
+      <div class="donut-col"><div class="donut-col-title new-pts">🆕 New Patients</div><div class="donut-inner"><div class="chart-wrap"><canvas id="specNewC"></canvas></div><div class="legend" id="specNewL"></div></div></div>
+      <div class="donut-col"><div class="donut-col-title procs">⚡ Procedures</div><div class="donut-inner"><div class="chart-wrap"><canvas id="specProcC"></canvas></div><div class="legend" id="specProcL"></div></div></div>
+    </div>`;
+    const an=aggSpec(nr),ap=aggSpec(pr);
+    mkDonut('specNewC',labels,labels.map(l=>an.b[l]),colors,an.tot);
+    mkDonut('specProcC',labels,labels.map(l=>ap.b[l]),colors,ap.tot);
+    document.getElementById('specNewL').innerHTML=an.tot?specLegend(an):'<div style="color:var(--text2);font-size:11px">No data</div>';
+    document.getElementById('specProcL').innerHTML=ap.tot?specLegend(ap):'<div style="color:var(--text2);font-size:11px">No data</div>';
+  }else{
+    body.innerHTML=`<div class="donut-row"><div class="chart-wrap"><canvas id="specC"></canvas></div><div class="legend" id="specL"></div></div>`;
+    const src=refMode==='new'?nr:pr, agg=aggSpec(src);
+    mkDonut('specC',labels,labels.map(l=>agg.b[l]),colors,agg.tot);
+    document.getElementById('specL').innerHTML=agg.tot?specLegend(agg):`<div style="color:var(--text2);font-size:11px">No referred ${refMode==='new'?'visits':'procedures'} in this period</div>`;
+  }
+}
+
+function renderGrpPanel(nr,pr){
+  const body=document.getElementById('groupMixBody');
+  const labels=['Sutter','Non-Sutter'],colors=['#58a6ff','#d29922'];
+  if(refMode==='both'){
+    body.innerHTML=`<div class="donut-compare">
+      <div class="donut-col"><div class="donut-col-title new-pts">🆕 New Patients</div><div class="donut-inner"><div class="chart-wrap"><canvas id="grpNewC"></canvas></div><div class="legend" id="grpNewL"></div></div></div>
+      <div class="donut-col"><div class="donut-col-title procs">⚡ Procedures</div><div class="donut-inner"><div class="chart-wrap"><canvas id="grpProcC"></canvas></div><div class="legend" id="grpProcL"></div></div></div>
+    </div>`;
+    const an=aggGrp(nr),ap=aggGrp(pr);
+    mkDonut('grpNewC',labels,labels.map(l=>an.b[l]),colors,an.tot);
+    mkDonut('grpProcC',labels,labels.map(l=>ap.b[l]),colors,ap.tot);
+    document.getElementById('grpNewL').innerHTML=an.tot?grpLegend(an):'<div style="color:var(--text2);font-size:11px">No data</div>';
+    document.getElementById('grpProcL').innerHTML=ap.tot?grpLegend(ap):'<div style="color:var(--text2);font-size:11px">No data</div>';
+    // combined groups bar
+    const comb={};
+    [an,ap].forEach(a=>{Object.entries({...a.ss,...a.ns}).forEach(([k,v])=>comb[k]=(comb[k]||0)+v);});
+    const pal={};Object.keys(comb).forEach(g=>{pal[g]=bucketGroup(g)==='Sutter'?'#58a6ff':'#d29922';});
+    renderBars('groupBars',comb,pal);
+  }else{
+    body.innerHTML=`<div class="donut-row"><div class="chart-wrap"><canvas id="grpC"></canvas></div><div class="legend" id="grpL"></div></div>`;
+    const src=refMode==='new'?nr:pr, agg=aggGrp(src);
+    mkDonut('grpC',labels,labels.map(l=>agg.b[l]),colors,agg.tot);
+    if(!agg.tot){document.getElementById('grpL').innerHTML=`<div style="color:var(--text2);font-size:11px">No referred ${refMode==='new'?'visits':'procedures'} in this period</div>`;document.getElementById('groupBars').innerHTML='';}
+    else{
+      document.getElementById('grpL').innerHTML=grpLegend(agg);
+      const comb={...agg.ss,...agg.ns}, pal={};
+      Object.keys(comb).forEach(g=>{pal[g]=bucketGroup(g)==='Sutter'?'#58a6ff':'#d29922';});
+      renderBars('groupBars',comb,pal);
+    }
+  }
+}
+
+function renderProvsPanel(nr,pr){
+  const body=document.getElementById('refProvidersBody');
+  if(refMode==='both'){
+    const pm={};
+    nr.forEach(r=>{const k=(r.Referring_Provider||'').trim();if(!pm[k])pm[k]={newPts:0,procs:0};pm[k].newPts+=r._count;});
+    pr.forEach(r=>{const k=(r.Referring_Provider||'').trim();if(!pm[k])pm[k]={newPts:0,procs:0};pm[k].procs+=r._count;});
+    let rows=Object.entries(pm).map(([name,v])=>({name,newPts:v.newPts,procs:v.procs,yield:v.newPts>0?v.procs/v.newPts*100:(v.procs>0?Infinity:0)}));
+    if(!rows.length){body.innerHTML='<div style="font-size:12px;color:var(--text2);padding:10px">No referrals in this period</div>';return;}
+    rows.sort((a,b)=>{let av=ySort==='provider'?a.name.toLowerCase():a[ySort],bv=ySort==='provider'?b.name.toLowerCase():b[ySort];return ySortAsc?(av<bv?-1:1):(av<bv?1:-1);});
+    const arr=k=>ySort===k?(ySortAsc?' ▲':' ▼'):'';
+    const sc=k=>ySort===k?'sorted':'';
+    body.innerHTML=`<table class="yield-table"><thead><tr>
+      <th class="${sc('provider')}" onclick="setYSort('provider')">Provider${arr('provider')}</th>
+      <th class="num ${sc('newPts')}" onclick="setYSort('newPts')">New${arr('newPts')}</th>
+      <th class="num ${sc('procs')}" onclick="setYSort('procs')">Proc${arr('procs')}</th>
+      <th class="num ${sc('yield')}" onclick="setYSort('yield')">Yield${arr('yield')}</th>
+    </tr></thead><tbody>${rows.map(r=>{
+      let yc;
+      if(r.newPts===0&&r.procs>0)yc='<span class="yield-high">∞</span>';
+      else if(r.newPts===0)yc='<span class="yield-zero">—</span>';
+      else{const cls=r.yield>=50?'yield-high':r.yield>=20?'yield-mid':r.yield>0?'yield-low':'yield-zero';yc=`<span class="${cls}">${Math.round(r.yield)}%</span>`;}
+      return `<tr><td class="provider" title="${r.name}">${r.name}</td><td class="num">${r.newPts}</td><td class="num">${r.procs}</td><td class="num">${yc}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }else{
+    const src=refMode==='new'?nr:pr;
+    const counts={},specByRef={};
+    src.forEach(r=>{const k=(r.Referring_Provider||'').trim();counts[k]=(counts[k]||0)+r._count;const b=bucketSpec(r.Specialty);if(b)specByRef[k]=SPEC_COLORS[b];});
+    if(!Object.keys(counts).length){body.innerHTML='<div style="font-size:12px;color:var(--text2);padding:10px">No referrals in this period</div>';return;}
+    body.innerHTML='<div id="refBarsInner"></div>';
+    renderBars('refBarsInner',counts,specByRef);
+  }
+}
+function setYSort(k){if(ySort===k)ySortAsc=!ySortAsc;else{ySort=k;ySortAsc=k==='provider';}updateReferral(filtered(period,offset));}
+
+// ── RECENT ────────────────────────────────────────────────────────────────────
+function renderRecent(){
+  document.getElementById('recentList').innerHTML=csvData.slice(0,15).map(r=>{
+    const d=r._date.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    const isP=r.Category==='Procedure';
+    return `<li><span class="recent-date">${d}</span><span class="recent-tag ${isP?'proc':'visit'}">${isP?'⚡':'🏥'} ${r.Subtype}${r._count>1?' ×'+r._count:''}</span></li>`;
+  }).join('');
+}
+
+// ── TABLE ─────────────────────────────────────────────────────────────────────
+function renderTable(){
+  const q=(document.getElementById('searchBox').value||'').toLowerCase();
+  let data=q?csvData.filter(r=>Object.values(r).some(v=>String(v).toLowerCase().includes(q))):[...csvData];
+  data.sort((a,b)=>{
+    let va=a[tblSortKey]||'',vb=b[tblSortKey]||'';
+    if(tblSortKey==='Count'){va=parseInt(va)||0;vb=parseInt(vb)||0;}
+    if(va<vb)return tblSortAsc?-1:1;if(va>vb)return tblSortAsc?1:-1;return 0;
+  });
+  const total=data.length, pages=Math.ceil(total/PAGE);
+  tblPage=Math.max(0,Math.min(tblPage,pages-1));
+  const start=tblPage*PAGE;
+  document.getElementById('tableBody').innerHTML=data.slice(start,start+PAGE).map(r=>{
+    const c=HC(r.Location);
+    const ref=(r.Referring_Provider||'').trim();
+    const hide=!ref||ref==='N/A';
+    return `<tr><td>${r.Date}</td><td><span class="hosp-dot" style="background:${c}"></span>${r.Location}</td><td>${r.Category}</td><td>${r.Subtype}</td><td>${r.Count}</td><td>${ref}</td><td>${hide?'':(r.Specialty||'')}</td><td>${hide?'':(r.Group||'')}</td></tr>`;
+  }).join('');
+  document.getElementById('pageInfo').textContent=(tblPage+1)+' / '+Math.max(pages,1);
+  document.getElementById('prevBtn').disabled=tblPage===0;
+  document.getElementById('nextBtn').disabled=tblPage>=pages-1;
+}
+function sortTable(k){if(tblSortKey===k)tblSortAsc=!tblSortAsc;else{tblSortKey=k;tblSortAsc=true;}tblPage=0;renderTable();}
+function changePage(d){tblPage+=d;renderTable();}
+
+// ── STICKY PIN ────────────────────────────────────────────────────────────────
+function observePin(){
+  const wrap=document.getElementById('stickyWrap');
+  const s=document.createElement('div');s.style.cssText='position:absolute;height:1px;top:0';
+  wrap.parentNode.insertBefore(s,wrap);
+  new IntersectionObserver(([e])=>wrap.classList.toggle('is-pinned',e.intersectionRatio<1),{threshold:[1]}).observe(s);
+}
+
+// ── BOOT ──────────────────────────────────────────────────────────────────────
+initAnalyticsBridge();
+
+</script>
+</body>
+</html>
